@@ -86,7 +86,7 @@ From the docs:
 - **No control of the pane side.** A mod cannot put a pane on the left of the chat. The app seats mod panes in the side panel on the right. You can pop the pane out into its own window and place that window where you want.
 - **The state mark is the app's own.** "Needs input" means the app marks the session so, as the dot in the sidebar does. The mod cannot tell a question on a card from a question in text, and the mark stays until the session's next turn.
 - **No close of pop-out windows.** A mod cannot close a pop-out window. Close it yourself.
-- **The mod sees only what the app shows.** State, section, nesting, pull request, and last activity come from the app's session list. A detached manager carries no "started by" link. Whether a detached manager still counts as started by the orchestrator is not verified.
+- **The mod sees only what the app shows.** State, section, nesting, pull request, and last activity come from the app's session list. A manager moved to the top level of the sidebar still counts as started by the orchestrator: Large works on it.
 - **No pixel spacing.** Box spacing is in character cells or in named steps. The row gap uses the smallest step.
 
 ## Files
