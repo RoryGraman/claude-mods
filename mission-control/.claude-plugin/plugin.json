@@ -1,0 +1,29 @@
+{
+  "name": "mission-control",
+  "version": "0.1.0",
+  "description": "A pane that shows an orchestrator session, its manager sessions and their children, with one-click window actions.",
+  "author": {
+    "name": "Rory Graman"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "orchestratorTitle": {
+      "type": "string",
+      "description": "A word or pattern in the title of the orchestrator session (case does not matter).",
+      "default": "orchestrator",
+      "title": "Orchestrator title"
+    },
+    "groups": {
+      "type": "string",
+      "description": "Sidebar section names to show, in order, separated by commas. A name matches when the section name contains it.",
+      "default": "Current Tasks, Pending Completion, Todo",
+      "title": "Sections to show"
+    },
+    "refreshSeconds": {
+      "type": "number",
+      "description": "How often the pane reads the session list.",
+      "default": 15,
+      "title": "Refresh seconds"
+    }
+  }
+}

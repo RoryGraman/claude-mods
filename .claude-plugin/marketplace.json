@@ -1,8 +1,15 @@
 {
   "name": "claude-mods",
-  "owner": { "name": "Rory Graman" },
+  "owner": {
+    "name": "Rory Graman"
+  },
   "description": "Mods for Claude Code.",
   "plugins": [
+    {
+      "name": "mission-control",
+      "source": "./mission-control",
+      "description": "A pane that shows an orchestrator session, its managers and their children, with one-click window actions."
+    },
     {
       "name": "subagent-watch",
       "source": "./subagent-watch",

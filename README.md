@@ -4,6 +4,7 @@ Mods for Claude Code. This repo is a plugin marketplace. Each mod installs with 
 
 | Mod | What it does |
 | --- | --- |
+| [mission-control](#mission-control) | Shows an orchestrator session, its managers and their children in a pane, with one-click window actions. |
 | [subagent-watch](#subagent-watch) | Shows a band above the prompt, a toast, and a status entry while subagents run. |
 | [weekly-pace](#weekly-pace) | Shows weekly usage against the week's clock in one colored bar by the prompt. |
 
@@ -32,6 +33,16 @@ claude plugin install subagent-watch --marketplace RoryGraman/claude-mods
 In the desktop app, `/plugin` does not run. Click **+** next to the prompt box, then **Plugins**, then **Add marketplace**. Enter `RoryGraman/claude-mods`, then choose **Add plugin**.
 
 The mods need a Claude Code version that supports mods (plugins with a hooks module).
+
+## mission-control
+
+A pane for the Claude desktop app. It shows one orchestrator session, its manager sessions, and their child sessions, grouped by sidebar section. Each row shows the state, the pull request, the time since the last activity, and where the session shows now.
+
+- **Large** moves a manager into the main view. **Orchestrator large** brings the orchestrator back.
+- **Pop out** opens a manager in its own window.
+- In a manager session, a band above the prompt has a **Back to orchestrator** button.
+
+The pane opens by itself in a session whose title contains `orchestrator`. Change the word in the plugin settings. The full guide, with the limits of the mod API, is in [mission-control/README.md](mission-control/README.md).
 
 ## subagent-watch
 
