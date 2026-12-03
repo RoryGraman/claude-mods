@@ -37,6 +37,11 @@ function readOptions(options: Record<string, unknown>): Options {
   }
 }
 
+// The pane's open call. The desktop app ignores a `columns` request, so none is sent.
+function openPane($: EngineInterface, _opts: Options, focus?: true) {
+  return $.ui.open({ id: PANE, title: 'Mission Control', ...(focus ? { focus } : {}) })
+}
+
 // One app tool, answered as text; `ok` false when the app refused.
 async function call($: EngineInterface, server: string, tool: string, args: Record<string, unknown>) {
   try {
@@ -164,16 +169,21 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
-    await $.command.register({ name: 'mission-control', description: 'Open the Mission Control pane of sessions' })
+    // Another copy of the mod may hold the command already; the pane still works without it.
+    try {
+      await $.command.register({ name: 'mission-control', description: 'Open the Mission Control pane of sessions' })
+    } catch (err) {
+      $.ui.log(`mission-control: command not registered: ${String(err)}`)
+    }
     await refresh($, opts)
     const who = await read($, me)
     // The surface may attach after a reload: the timer tries the open again until it is placed.
-    let isOpen = who?.isOrchestrator === true ? (await $.ui.open({ id: PANE, title: 'Mission Control' })).isPlaced : true
+    let isOpen = who?.isOrchestrator === true ? (await openPane($, opts)).isPlaced : true
     timer?.cancel()
     timer = $.clock.every(opts.refreshMs, () => {
       void refresh($, opts).then(async () => {
         if (!isOpen && (await $.ui.panes()).length === 0) {
-          isOpen = (await $.ui.open({ id: PANE, title: 'Mission Control' })).isPlaced
+          isOpen = (await openPane($, opts)).isPlaced
         }
       })
     })
@@ -183,7 +193,7 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'mission-control' }, async $ => {
     await refresh($, opts)
-    const opened = await $.ui.open({ id: PANE, title: 'Mission Control', focus: true })
+    const opened = await openPane($, opts, true)
 
     return { text: opened.isPlaced ? 'Mission Control pane opened.' : `Mission Control pane waits: ${opened.reason ?? 'no room'}.` }
   })
@@ -314,7 +324,7 @@ export const register: Register = (on, options) => {
           </Text>
           <Text mono dimColor> {needs(b)} need input</Text>
           <Button key="band-back" onPress={() => goTo($, o)}>Back to orchestrator</Button>
-          <Button key="band-board" onPress={() => $.ui.open({ id: PANE, title: 'Mission Control', focus: true })}>Board</Button>
+          <Button key="band-board" onPress={() => openPane($, opts, true)}>Board</Button>
         </Box>
       </Box>
     )
