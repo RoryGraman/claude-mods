@@ -269,23 +269,15 @@ export const register: Register = (on, options) => {
               const isOpen = openIds.includes(c.taskId)
               const b = c.brief
               return (
-                <Box flexDirection="column" gap={1} key={c.taskId} paddingLeft={2}>
+                <Box flexDirection="column" gap={1} key={c.taskId} borderStyle="round" paddingX={1}>
+                  <Text bold>{c.title}</Text>
+                  {b?.why ? <Text dimColor>Why: {b.why}</Text> : null}
                   <Button key={`t-${c.taskId}`} onPress={() => toggle($, c.taskId)}>
-                    {`${isOpen ? '▾' : '▸'} ${c.title}`}
+                    {isOpen ? '▴ Hide the full brief' : '▾ Show the full brief'}
                   </Button>
-                  {b?.why && !isOpen ? <Text dimColor>Why: {b.why}</Text> : null}
-                  <Box flexDirection="row" gap={1} key={`a-${c.taskId}`}>
-                    <Button key={`ok-${c.taskId}`} variant="primary" onPress={() => approve($, m, [c])}>
-                      Approve
-                    </Button>
-                    <Button key={`no-${c.taskId}`} onPress={() => close($, m, c)}>
-                      Close
-                    </Button>
-                  </Box>
                   {isOpen ? (
-                    <Box flexDirection="column" gap={1} key={`b-${c.taskId}`} paddingLeft={2}>
+                    <Box flexDirection="column" gap={1} key={`b-${c.taskId}`}>
                       {b ? null : <Text dimColor>The manager sent no brief for this card. Go to manager to read it.</Text>}
-                      {section('Why', b?.why, 'why')}
                       {b?.steps?.length ? (
                         <Box flexDirection="column" key="steps">
                           <Text dimColor bold>What it will do</Text>
@@ -306,6 +298,14 @@ export const register: Register = (on, options) => {
                       </Box>
                     </Box>
                   ) : null}
+                  <Box flexDirection="row" gap={1} key={`a-${c.taskId}`}>
+                    <Button key={`ok-${c.taskId}`} variant="primary" onPress={() => approve($, m, [c])}>
+                      Approve
+                    </Button>
+                    <Button key={`no-${c.taskId}`} onPress={() => close($, m, c)}>
+                      Close
+                    </Button>
+                  </Box>
                 </Box>
               )
             })}
