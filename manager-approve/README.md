@@ -21,7 +21,9 @@ Then you click the new card there. Only your click can start a card. A message f
 
 - It reads the last 400 messages of the orchestrator session.
 - `CARD WAITING: <title>, <task_id>` from a manager opens a card.
-- `CARD STARTED`, `CARD WITHDRAWN`, `CARD DISMISSED` or `CARD REFUSED` (words may come before the colon) closes it. A recent session with the card's title also closes it.
+- A later `CARD WAITING` with the same title and a new task id replaces the old one.
+- `CARD STARTED`, `CARD WITHDRAWN`, `CARD DISMISSED` or `CARD REFUSED` from that manager (words may come before the colon) closes it. The orchestrator line `No card waits now` closes every card. A recent session with the card's title also closes it.
+- Approve sends `REPOST CARD` one time for each task id. A second press on the same card only opens the manager.
 
 ## Settings
 

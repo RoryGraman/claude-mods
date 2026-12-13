@@ -43,3 +43,23 @@ CARD STARTED and DONE: Test: count Earn docs pages, local_f8e4
   const rows = [{ sessionId: 'local_m', title: 'M' }]
   expect(pickManagers(rows, pendingCards(t, rows))).toEqual([])
 })
+
+test('the orchestrator line "No card waits now" closes every card', () => {
+  const t = `<cross-session-message from="local_m" from-name="M">
+CARD WAITING: A, task_1
+</cross-session-message>
+[assistant] No card waits now.`
+  const rows = [{ sessionId: 'local_m', title: 'M' }]
+  expect(pickManagers(rows, pendingCards(t, rows))).toEqual([])
+})
+
+test('a new CARD WAITING for the same title replaces the old task id', () => {
+  const t = `<cross-session-message from="local_m" from-name="M">
+CARD WAITING: A, task_1
+</cross-session-message>
+<cross-session-message from="local_m" from-name="M">
+CARD WAITING: A, task_2
+</cross-session-message>`
+  const rows = [{ sessionId: 'local_m', title: 'M' }]
+  expect(pickManagers(rows, pendingCards(t, rows))[0]?.cards).toEqual([{ title: 'A', taskId: 'task_2' }])
+})

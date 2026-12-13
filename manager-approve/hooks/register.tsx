@@ -40,14 +40,18 @@ function readOptions(options: Record<string, unknown>): Options {
 
 const norm = (t: string) => t.trim().replace(/^["'`]|["'`.]$/g, '').toLowerCase()
 
-// Reads the orchestrator transcript: each CARD WAITING from a manager opens a card;
-// CARD STARTED, CARD WITHDRAWN or a session with the card's title closes it.
+// Reads the orchestrator transcript in order. A CARD WAITING from a manager opens a card
+// (a new task id for the same title replaces it). CARD STARTED, WITHDRAWN, DISMISSED or
+// REFUSED from that manager closes it, as does the orchestrator's "No card waits now" or a
+// session with the card's title.
 export function pendingCards(transcript: string, rows: Row[]): Map<string, Card[]> {
   const open = new Map<string, Card[]>()
-  const msg = /<cross-session-message from="(local_[^"]+)"[^>]*>([\s\S]*?)<\/cross-session-message>/g
-  for (const m of transcript.matchAll(msg)) {
-    const from = m[1] ?? ''
-    for (const line of (m[2] ?? '').split('\n')) {
+  let from = ''
+  for (const line of transcript.split('\n')) {
+    const start = /<cross-session-message from="(local_[^"]+)"/.exec(line)
+    if (start) from = start[1] ?? ''
+    if (/No card waits now/i.test(line)) open.clear()
+    if (from) {
       const wait = /CARD WAITING:\s*(.+?),\s*(task_[0-9a-z]+)/i.exec(line)
       const done = /CARD (?:STARTED|WITHDRAWN|DISMISSED|REFUSED)\b[^:\n]*:\s*([^,\n]+)/i.exec(line)
       const list = open.get(from) ?? []
@@ -58,6 +62,7 @@ export function pendingCards(transcript: string, rows: Row[]): Map<string, Card[
         open.set(from, list.filter(c => norm(c.title) !== norm(done[1] ?? '')))
       }
     }
+    if (line.includes('</cross-session-message>')) from = ''
   }
   const started = new Set(rows.map(r => norm(r.title)))
   for (const [id, list] of open) open.set(id, list.filter(c => !started.has(norm(c.title))))
@@ -157,9 +162,14 @@ async function sendRepost($: any, m: Manager, c: Card): Promise<string> {
   }
 }
 
+// Task ids already reposted: a second press on the same card only opens the manager.
+const reposted = new Set<string>()
+
 async function approve($: any, m: Manager) {
   const failed: string[] = []
   for (const c of m.cards) {
+    if (reposted.has(c.taskId)) continue
+    reposted.add(c.taskId)
     const err = await sendRepost($, m, c)
     if (err) failed.push(`${c.title}: ${err}`)
   }
