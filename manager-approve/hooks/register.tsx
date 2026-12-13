@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Card, Manager } from '../types'
+import type { Brief, Card, Manager } from '../types'
 
 const PANE = 'manager-approve'
 const TITLE = 'Approve managers'
@@ -10,11 +10,25 @@ const CARD_MAX_AGE_MS = 7 * 24 * 3600 * 1000
 
 const managers = atom({ plugin: 'manager-approve', key: 'managers' } as const, [], { shape: 'm-3' })
 const error = atom({ plugin: 'manager-approve', key: 'error' } as const, '', { shape: 'e-1' })
+// Task ids whose brief is open in the pane.
+const open = atom({ plugin: 'manager-approve', key: 'open' } as const, [], { shape: 'o-1' })
 
 type Options = { openIn: RegExp | null; cardsFile: string; refreshMs: number }
 
 // One line of the cards file.
-export type CardLine = { ts?: string; task?: string; manager?: string; title?: string; state?: string }
+export type CardLine = { ts?: string; task?: string; manager?: string; title?: string; state?: string; brief?: unknown }
+
+const BRIEF_TEXT = ['why', 'limits', 'kind', 'folder', 'base', 'model', 'startOk', 'doneWhen'] as const
+
+// Keeps only the brief fields with the right type: the file is written by other sessions.
+function readBrief(raw: unknown): Brief | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  const b: Brief = {}
+  for (const k of BRIEF_TEXT) if (typeof r[k] === 'string' && r[k] !== '') b[k] = r[k] as string
+  if (Array.isArray(r.steps) && r.steps.every(x => typeof x === 'string')) b.steps = r.steps as string[]
+  return Object.keys(b).length ? b : undefined
+}
 
 type Session = { sessionId: string; title: string; state?: string; isArchived?: boolean }
 
@@ -47,7 +61,9 @@ export function waitingCards(text: string, nowMs: number): Map<string, Card[]> {
     if (line.state !== 'waiting' || typeof line.manager !== 'string') continue
     const at = Date.parse(line.ts ?? '')
     if (Number.isFinite(at) && nowMs - at > CARD_MAX_AGE_MS) continue
-    byManager.set(line.manager, [...(byManager.get(line.manager) ?? []), { title: line.title ?? task, taskId: task }])
+    const brief = readBrief(line.brief)
+    const card: Card = brief ? { title: line.title ?? task, taskId: task, brief } : { title: line.title ?? task, taskId: task }
+    byManager.set(line.manager, [...(byManager.get(line.manager) ?? []), card])
   }
   return byManager
 }
@@ -58,6 +74,14 @@ export function repostText(c: Card): string {
     `Post the card again at the end of your transcript, then dismiss_task ${c.taskId}. ` +
     `In the cards file, add a "withdrawn" line for ${c.taskId} and a "waiting" line for the new task_id. ` +
     `If the dismiss says the old task started, withdraw the new card and add a "started" line for ${c.taskId}.`
+  )
+}
+
+export function closeText(c: Card): string {
+  return (
+    `CLOSE CARD: ${c.title} (the person pressed Close in the manager-approve pane). Do not start this task. ` +
+    `Call dismiss_task ${c.taskId}, then add a "withdrawn" line for ${c.taskId} to the cards file. ` +
+    `If the dismiss says the task started, add a "started" line for ${c.taskId} and tell the person.`
   )
 }
 
@@ -94,7 +118,9 @@ async function refresh($: any, o: Options) {
     }
     const cards = waitingCards(text, await $.clock.now())
     const list: Manager[] = []
-    for (const [id, waiting] of cards) {
+    for (const [id, all] of cards) {
+      const waiting = all.filter(c => !closed.has(c.taskId))
+      if (!waiting.length) continue
       const s = await session($, id)
       if (s?.isArchived) continue
       list.push({ id, title: s?.title ?? id, state: s?.state ?? '?', link: '', cards: waiting })
@@ -106,8 +132,7 @@ async function refresh($: any, o: Options) {
   }
 }
 
-async function sendRepost($: any, m: Manager, c: Card): Promise<string> {
-  const text = repostText(c)
+async function send($: any, m: Manager, text: string): Promise<string> {
   try {
     const r = await $.session.send({ to: m.id, text })
     if (r.isDelivered) return ''
@@ -122,27 +147,54 @@ async function sendRepost($: any, m: Manager, c: Card): Promise<string> {
   }
 }
 
-// Task ids already reposted: a second press on the same card only opens the manager.
+// Task ids already reposted or closed: a second press does not send again.
 const reposted = new Set<string>()
+const closed = new Set<string>()
 
-async function approve($: any, m: Manager) {
-  const failed: string[] = []
-  for (const c of m.cards) {
-    if (reposted.has(c.taskId)) continue
-    reposted.add(c.taskId)
-    const err = await sendRepost($, m, c)
-    if (err) failed.push(`${c.title}: ${err}`)
-  }
+async function goTo($: any, m: Manager): Promise<string> {
   try {
     await callText($, { tool: 'mcp__ccd_window__open_session_in', session_id: m.id, target: 'split' })
+    return ''
   } catch (err) {
-    failed.push(`open: ${String(err)}`)
+    return `open: ${String(err)}`
   }
+}
+
+async function approve($: any, m: Manager, cards: Card[]) {
+  const failed: string[] = []
+  for (const c of cards) {
+    if (reposted.has(c.taskId)) continue
+    reposted.add(c.taskId)
+    const err = await send($, m, repostText(c))
+    if (err) failed.push(`${c.title}: ${err}`)
+  }
+  const err = await goTo($, m)
+  if (err) failed.push(err)
   await $.ui.toast(
     failed.length
       ? `Approve problem for ${m.title}: ${failed.join('; ').slice(0, 200)}`
-      : `Asked ${m.title} to repost its card at the end. It is open beside this chat.`,
+      : `Asked ${m.title} to repost ${cards.length === 1 ? 'the card' : `${cards.length} cards`} at the end. Click ${cards.length === 1 ? 'it' : 'each one'} there.`,
   )
+}
+
+async function close($: any, m: Manager, c: Card) {
+  if (!closed.has(c.taskId)) {
+    closed.add(c.taskId)
+    const err = await send($, m, closeText(c))
+    if (err) {
+      closed.delete(c.taskId)
+      await $.ui.toast(`Close problem for ${c.title}: ${err.slice(0, 200)}`)
+      return
+    }
+  }
+  await update($, managers, list =>
+    list.map(x => (x.id === m.id ? { ...x, cards: x.cards.filter(y => y.taskId !== c.taskId) } : x)).filter(x => x.cards.length),
+  )
+  await $.ui.toast(`Asked ${m.title} to close ${c.title}.`)
+}
+
+async function toggle($: any, taskId: string) {
+  await update($, open, ids => (ids.includes(taskId) ? ids.filter(i => i !== taskId) : [...ids, taskId]))
 }
 
 let ticking = false
@@ -175,25 +227,88 @@ export const register: Register = (on, options) => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const list = await read($, managers)
     const err = await read($, error)
+    const openIds = await read($, open)
+    const total = list.reduce((n, m) => n + m.cards.length, 0)
+    const fact = (label: string, value: string | undefined, key: string) =>
+      value ? (
+        <Text key={key}>
+          <Text dimColor>{label}: </Text>
+          {value}
+        </Text>
+      ) : null
+    const section = (label: string, body: string | undefined, key: string) =>
+      body ? (
+        <Box flexDirection="column" key={key}>
+          <Text dimColor bold>{label}</Text>
+          <Text>{body}</Text>
+        </Box>
+      ) : null
     return (
       <Box flexDirection="column" gap={1}>
         <Text dimColor>
-          Each row is a manager with a card that waits. Approve asks the manager to repost its card at the end, and
-          opens it beside this chat. Click the new card there.
+          {total === 0 ? 'No request waits for you.' : `${total} ${total === 1 ? 'request waits' : 'requests wait'}. Open one to read why the manager wants it.`}
         </Text>
         {err ? <Text color="red">{err}</Text> : null}
-        {list.length === 0 && !err ? <Text dimColor>No card waits for you.</Text> : null}
         {list.map(m => (
-          <Box flexDirection="column" key={m.id}>
+          <Box flexDirection="column" gap={1} key={m.id}>
             <Text>
-              <Text bold>{m.title}</Text> <Text dimColor>({m.state})</Text>
+              <Text bold>{m.title}</Text>{' '}
+              <Text dimColor>
+                ({m.state} · {m.cards.length} {m.cards.length === 1 ? 'request' : 'requests'})
+              </Text>
             </Text>
-            <Button key={`approve-${m.id}`} variant="primary" onPress={() => approve($, m)}>
-              Approve
-            </Button>
-            {m.cards.map(c => (
-              <Text dimColor key={c.taskId}>  card: {c.title}</Text>
-            ))}
+            <Box flexDirection="row" gap={1} key={`act-${m.id}`}>
+              <Button key={`all-${m.id}`} variant="primary" onPress={() => approve($, m, m.cards)}>
+                Approve all
+              </Button>
+              <Button key={`go-${m.id}`} onPress={async () => { const x = await goTo($, m); if (x) await $.ui.toast(x) }}>
+                Go to manager
+              </Button>
+            </Box>
+            {m.cards.map(c => {
+              const isOpen = openIds.includes(c.taskId)
+              const b = c.brief
+              return (
+                <Box flexDirection="column" gap={1} key={c.taskId} paddingLeft={2}>
+                  <Button key={`t-${c.taskId}`} onPress={() => toggle($, c.taskId)}>
+                    {`${isOpen ? '▾' : '▸'} ${c.title}`}
+                  </Button>
+                  {b?.why && !isOpen ? <Text dimColor>Why: {b.why}</Text> : null}
+                  <Box flexDirection="row" gap={1} key={`a-${c.taskId}`}>
+                    <Button key={`ok-${c.taskId}`} variant="primary" onPress={() => approve($, m, [c])}>
+                      Approve
+                    </Button>
+                    <Button key={`no-${c.taskId}`} onPress={() => close($, m, c)}>
+                      Close
+                    </Button>
+                  </Box>
+                  {isOpen ? (
+                    <Box flexDirection="column" gap={1} key={`b-${c.taskId}`} paddingLeft={2}>
+                      {b ? null : <Text dimColor>The manager sent no brief for this card. Go to manager to read it.</Text>}
+                      {section('Why', b?.why, 'why')}
+                      {b?.steps?.length ? (
+                        <Box flexDirection="column" key="steps">
+                          <Text dimColor bold>What it will do</Text>
+                          {b.steps.map((s, i) => (
+                            <Text key={`s${i}`}>{`${i + 1}. ${s}`}</Text>
+                          ))}
+                        </Box>
+                      ) : null}
+                      {section('Limits', b?.limits, 'limits')}
+                      <Box flexDirection="column" key="facts">
+                        {fact('Kind', b?.kind, 'kind')}
+                        {fact('Folder', b?.folder, 'folder')}
+                        {fact('Base branch', b?.base, 'base')}
+                        {fact('Model', b?.model, 'model')}
+                        {fact('START OK', b?.startOk, 'start')}
+                        {fact('Done when', b?.doneWhen, 'done')}
+                        <Text dimColor key="task">{c.taskId}</Text>
+                      </Box>
+                    </Box>
+                  ) : null}
+                </Box>
+              )
+            })}
           </Box>
         ))}
         <Button key="refresh" dimColor onPress={() => refresh($, o)}>Refresh</Button>

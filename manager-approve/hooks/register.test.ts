@@ -1,4 +1,4 @@
-import { repostText, waitingCards } from './register'
+import { closeText, repostText, waitingCards } from './register'
 import { expect, test } from 'claude-code/testing'
 
 const NOW = Date.parse('2026-12-13T06:00:00Z')
@@ -36,4 +36,22 @@ test('the repost message names the card and its old task id', () => {
   const t = repostText({ title: 'Fix one thing', taskId: 'task_111' })
   expect(t.startsWith('REPOST CARD: Fix one thing')).toBe(true)
   expect(t.includes('dismiss_task task_111')).toBe(true)
+})
+
+test('a waiting card carries its brief', () => {
+  const brief = { why: 'Test the card flow', steps: ['Count the docs', 'Send the number'], limits: 'Read only', model: 'haiku' }
+  const text = line({ ts: '2026-12-13T05:00:00Z', task: 'task_1', manager: 'local_a', title: 'Count', state: 'waiting', brief })
+  expect(waitingCards(text, NOW).get('local_a')).toEqual([{ title: 'Count', taskId: 'task_1', brief }])
+})
+
+test('a brief with wrong field types keeps only the text fields', () => {
+  const text = line({ ts: '2026-12-13T05:00:00Z', task: 'task_1', manager: 'local_a', title: 'C', state: 'waiting', brief: { why: 5, steps: 'one', limits: 'Read only' } })
+  expect(waitingCards(text, NOW).get('local_a')).toEqual([{ title: 'C', taskId: 'task_1', brief: { limits: 'Read only' } }])
+})
+
+test('the close message tells the manager to dismiss and withdraw the card', () => {
+  const t = closeText({ title: 'Fix one thing', taskId: 'task_111' })
+  expect(t.startsWith('CLOSE CARD: Fix one thing')).toBe(true)
+  expect(t.includes('dismiss_task task_111')).toBe(true)
+  expect(t.includes('"withdrawn" line for task_111')).toBe(true)
 })

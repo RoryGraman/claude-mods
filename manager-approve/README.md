@@ -1,6 +1,6 @@
 # manager-approve
 
-A pane for the Claude desktop app. It lists each manager session with a session card that waits for you, and gives each one an **Approve** button.
+A pane for the Claude desktop app. It lists each manager session with a session card that waits for you, and shows why the manager wants each agent, with **Approve** and **Close** buttons.
 
 It fits an orchestrator process in which a manager posts a session card (`start_session`, `own_initiative`) for each child or critic.
 
@@ -14,18 +14,28 @@ Each manager adds one JSON line to a cards file for each change of a card. The d
 
 `state` is one of `waiting`, `started`, `withdrawn` or `refused`. A card waits while its newest line says `waiting`. A card older than 7 days is skipped, because the app lets it expire.
 
+A `waiting` line can carry a `brief`, so you can read why the manager wants the agent. Each field is optional:
+
+```json
+"brief":{"why":"A test of the card flow","steps":["Count the docs pages","Send the number"],"limits":"Read only","kind":"child","folder":"main checkout","base":"none","model":"haiku","startOk":"yes","doneWhen":"It sends the number"}
+```
+
+`steps` is a list of strings. Every other field is a string. The pane ignores a field with the wrong type.
+
 ## What the pane shows
 
-- One row for each manager with a card that waits: the manager title, its state, and the title of each card.
-- "No card waits for you." when there is none.
-- The pane reads the file again every 20 seconds, and when you press **Refresh**. No file means no card.
+- One group for each manager with a request that waits: the manager title, its state and its number of requests.
+- Under the manager: **Approve all** and **Go to manager**.
+- Under those: one row for each request. The row shows the card title, the why line, **Approve** and **Close**.
+- Click the card title to open or close its brief: Why, What it will do, Limits, then kind, folder, base branch, model, START OK, done when and the task id.
+- The pane reads the file again every 20 seconds, and when you press **Refresh**. No file means no request.
 
-## What Approve does
+## What the buttons do
 
-1. It sends the manager `REPOST CARD: <title>`, with the old task id, one time for each card. The manager posts the card again at the end of its chat, withdraws the old card, and adds a `withdrawn` line and a `waiting` line for the new task id.
-2. It opens the manager in split view beside this chat.
-
-Then you click the new card there. Only your click can start a card. A message from another session cannot.
+- **Approve** sends the manager `REPOST CARD: <title>` with the old task id. The manager posts the card again at the end of its chat, withdraws the old card, and adds a `withdrawn` line and a `waiting` line for the new task id. Then the pane opens the manager in split view. You click the new card there. Only your click can start a card.
+- **Approve all** does the same for each request of that manager.
+- **Close** sends the manager `CLOSE CARD: <title>`. The manager dismisses the card and adds a `withdrawn` line. The pane hides the request at once.
+- **Go to manager** opens the manager in split view and sends nothing.
 
 ## Settings
 
