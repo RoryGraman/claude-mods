@@ -1,6 +1,6 @@
 {
   "name": "manager-approve",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "A pane that lists each manager session with a session card that waits, and an Approve button that brings the card to the end and opens the manager beside the chat.",
   "author": { "name": "Rory Graman" },
   "types": "./types/index.d.ts",

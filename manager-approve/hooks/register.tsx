@@ -81,7 +81,7 @@ export function closeText(c: Card): string {
   return (
     `CLOSE CARD: ${c.title} (the person pressed Close in the manager-approve pane). Do not start this task. ` +
     `Call dismiss_task ${c.taskId}, then add a "withdrawn" line for ${c.taskId} to the cards file. ` +
-    `If the dismiss says the task started, add a "started" line for ${c.taskId} and tell the person.`
+    `If the dismiss says the task started, add a "started" line for ${c.taskId} and tell the orchestrator.`
   )
 }
 
