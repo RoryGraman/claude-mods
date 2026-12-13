@@ -5,144 +5,104 @@ import type { Card, Manager } from '../types'
 
 const PANE = 'manager-approve'
 const TITLE = 'Approve managers'
-// The engine caps a long tool result and saves the whole in a file it names.
-const CAPPED = /^Error: result .* exceeds .*?(\/\S+\.txt)/s
+// A card that waits longer than this has expired in the app.
+const CARD_MAX_AGE_MS = 7 * 24 * 3600 * 1000
 
 const managers = atom({ plugin: 'manager-approve', key: 'managers' } as const, [], { shape: 'm-3' })
 const error = atom({ plugin: 'manager-approve', key: 'error' } as const, '', { shape: 'e-1' })
 
-type Options = { orchestrator: RegExp; openIn: RegExp | null; group: string; refreshMs: number }
+type Options = { openIn: RegExp | null; cardsFile: string; refreshMs: number }
 
-type Row = {
-  sessionId: string
-  title: string
-  state?: string
-  link?: string
-  isArchived?: boolean
-}
+// One line of the cards file.
+export type CardLine = { ts?: string; task?: string; manager?: string; title?: string; state?: string }
+
+type Session = { sessionId: string; title: string; state?: string; isArchived?: boolean }
 
 function escape(word: string): string {
   return word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function readOptions(options: Record<string, unknown>): Options {
-  const title = typeof options.orchestratorTitle === 'string' && options.orchestratorTitle !== '' ? options.orchestratorTitle : 'orchestrator'
-  const group = typeof options.group === 'string' && options.group !== '' ? options.group : 'Current Tasks'
-  const seconds = typeof options.refreshSeconds === 'number' && options.refreshSeconds >= 10 ? options.refreshSeconds : 60
   const openIn = typeof options.openIn === 'string' ? options.openIn : 'orchestrator'
-  return {
-    orchestrator: new RegExp(escape(title), 'i'),
-    openIn: openIn === '' ? null : new RegExp(escape(openIn), 'i'),
-    group,
-    refreshMs: seconds * 1000,
-  }
+  const file = typeof options.cardsFile === 'string' && options.cardsFile !== '' ? options.cardsFile : 'orchestrator/cards.jsonl'
+  const seconds = typeof options.refreshSeconds === 'number' && options.refreshSeconds >= 5 ? options.refreshSeconds : 20
+  return { openIn: openIn === '' ? null : new RegExp(escape(openIn), 'i'), cardsFile: file, refreshMs: seconds * 1000 }
 }
 
-const norm = (t: string) => t.trim().replace(/^["'`]|["'`.]$/g, '').toLowerCase()
-
-// Reads the orchestrator transcript in order. A CARD WAITING from a manager opens a card
-// (a new task id for the same title replaces it). CARD STARTED, WITHDRAWN, DISMISSED or
-// REFUSED from that manager closes it, as does the orchestrator's "No card waits now" or a
-// session with the card's title.
-export function pendingCards(transcript: string, rows: Row[]): Map<string, Card[]> {
-  const open = new Map<string, Card[]>()
-  let from = ''
-  for (const line of transcript.split('\n')) {
-    const start = /<cross-session-message from="(local_[^"]+)"/.exec(line)
-    if (start) from = start[1] ?? ''
-    if (/No card waits now/i.test(line)) open.clear()
-    if (from) {
-      const wait = /CARD WAITING:\s*(.+?),\s*(task_[0-9a-z]+)/i.exec(line)
-      const done = /CARD (?:STARTED|WITHDRAWN|DISMISSED|REFUSED)\b[^:\n]*:\s*([^,\n]+)/i.exec(line)
-      const list = open.get(from) ?? []
-      if (wait) {
-        const title = (wait[1] ?? '').trim()
-        open.set(from, [...list.filter(c => norm(c.title) !== norm(title)), { title, taskId: wait[2] ?? '' }])
-      } else if (done) {
-        open.set(from, list.filter(c => norm(c.title) !== norm(done[1] ?? '')))
-      }
+// The newest line for each task wins; a card waits while that line says "waiting".
+export function waitingCards(text: string, nowMs: number): Map<string, Card[]> {
+  const latest = new Map<string, CardLine>()
+  for (const raw of text.split('\n')) {
+    if (raw.trim() === '') continue
+    let line: CardLine
+    try {
+      line = JSON.parse(raw) as CardLine
+    } catch {
+      continue
     }
-    if (line.includes('</cross-session-message>')) from = ''
+    if (typeof line.task === 'string' && line.task !== '') latest.set(line.task, line)
   }
-  const started = new Set(rows.map(r => norm(r.title)))
-  for (const [id, list] of open) open.set(id, list.filter(c => !started.has(norm(c.title))))
-  return open
-}
-
-export function pickManagers(rows: Row[], cards: Map<string, Card[]>): Manager[] {
-  return rows
-    .filter(r => !r.isArchived && (cards.get(r.sessionId)?.length ?? 0) > 0)
-    .map(r => ({
-      id: r.sessionId,
-      title: r.title,
-      state: r.state ?? '?',
-      link: r.link ?? '',
-      cards: cards.get(r.sessionId) ?? [],
-    }))
+  const byManager = new Map<string, Card[]>()
+  for (const [task, line] of latest) {
+    if (line.state !== 'waiting' || typeof line.manager !== 'string') continue
+    const at = Date.parse(line.ts ?? '')
+    if (Number.isFinite(at) && nowMs - at > CARD_MAX_AGE_MS) continue
+    byManager.set(line.manager, [...(byManager.get(line.manager) ?? []), { title: line.title ?? task, taskId: task }])
+  }
+  return byManager
 }
 
 export function repostText(c: Card): string {
   return (
     `REPOST CARD: ${c.title} (the person pressed Approve in the manager-approve pane). ` +
     `Post the card again at the end of your transcript, then dismiss_task ${c.taskId}. ` +
-    `Send the orchestrator CARD WAITING: ${c.title}, <new task_id>. ` +
-    `If the dismiss says the old task started, withdraw the new card and send CARD STARTED.`
+    `In the cards file, add a "withdrawn" line for ${c.taskId} and a "waiting" line for the new task_id. ` +
+    `If the dismiss says the old task started, withdraw the new card and add a "started" line for ${c.taskId}.`
   )
 }
 
 async function callText($: any, input: Record<string, unknown>): Promise<string> {
   const res = await $.tool.call(input)
   if ('deny' in res && res.deny) throw new Error(res.deny)
-  const text = typeof res.text === 'string' ? res.text : JSON.stringify(res.result)
-  const capped = CAPPED.exec(text)
-  return capped ? await $.fs.read(capped[1] as string) : text
+  return typeof res.text === 'string' ? res.text : JSON.stringify(res.result)
 }
 
-function jsonArray<T>(text: string): T[] {
-  const start = text.indexOf('[')
-  return start < 0 ? [] : JSON.parse(text.slice(start, text.lastIndexOf(']') + 1))
-}
-
-async function sectionName($: any, word: string): Promise<string | undefined> {
-  const groups = jsonArray<{ name?: string }>(await callText($, { tool: 'mcp__ccd_sidebar__list_groups' }))
-  return groups.map(g => g.name ?? '').find(n => n.toLowerCase().includes(word.toLowerCase()))
-}
-
-async function self($: any): Promise<Row | null> {
+async function session($: any, id: string): Promise<Session | null> {
   try {
-    const text = await callText($, { tool: 'mcp__ccd_session_mgmt__get_session', session_id: 'self' })
-    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Row
+    const text = await callText($, { tool: 'mcp__ccd_session_mgmt__get_session', session_id: id })
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Session
   } catch {
     return null
   }
 }
 
-// The orchestrator transcript; list_events cannot read this session, so its own rows come from the engine.
-async function orchestratorText($: any, id: string): Promise<string> {
-  const me = await self($)
-  if (me?.sessionId === id) {
-    const rows = await $.session.messages({ last: 400 })
-    return Array.isArray(rows) ? rows.map((r: { text?: string }) => r.text ?? '').join('\n') : ''
-  }
-  return callText($, { tool: 'mcp__ccd_session_mgmt__list_events', session_id: id, limit: 400 })
+async function cardsPath($: any, o: Options): Promise<string> {
+  if (o.cardsFile.startsWith('/')) return o.cardsFile
+  const repo = await $.session.repo()
+  if (!repo) throw new Error('this session is not in a git repository')
+  return `${repo.root}/${o.cardsFile}`
 }
 
 async function refresh($: any, o: Options) {
   try {
-    const group = await sectionName($, o.group)
-    const rows = jsonArray<Row>(
-      await callText($, { tool: 'mcp__ccd_session_mgmt__list_sessions', limit: 100, ...(group ? { group } : {}) }),
-    )
-    // Recent sessions in every section: a started card's child may be filed elsewhere.
-    const recent = jsonArray<Row>(await callText($, { tool: 'mcp__ccd_session_mgmt__list_sessions', limit: 60 }))
-    const orchestrator = rows.find(r => o.orchestrator.test(r.title))
-    if (!orchestrator) throw new Error(`no session title matches "${o.orchestrator.source}"`)
-    const transcript = await orchestratorText($, orchestrator.sessionId)
-    const picked = pickManagers(rows, pendingCards(transcript, [...rows, ...recent]))
-    await update($, managers, () => picked)
+    const path = await cardsPath($, o)
+    let text = ''
+    try {
+      text = await $.fs.read(path)
+    } catch {
+      text = '' // no file yet: no card waits
+    }
+    const cards = waitingCards(text, await $.clock.now())
+    const list: Manager[] = []
+    for (const [id, waiting] of cards) {
+      const s = await session($, id)
+      if (s?.isArchived) continue
+      list.push({ id, title: s?.title ?? id, state: s?.state ?? '?', link: '', cards: waiting })
+    }
+    await update($, managers, () => list)
     await update($, error, () => '')
   } catch (err) {
-    await update($, error, () => `Cannot read sessions: ${String(err)}`)
+    await update($, error, () => `Cannot read cards: ${String(err)}`)
   }
 }
 
@@ -201,7 +161,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'approve-managers', description: 'Open the manager Approve pane' })
-    const me = await self($)
+    const me = await session($, 'self')
     if (o.openIn && me && o.openIn.test(me.title)) void openPane($, o)
     return next(e)
   })

@@ -1,10 +1,8 @@
 {
   "name": "manager-approve",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "A pane that lists each manager session with a session card that waits, and an Approve button that brings the card to the end and opens the manager beside the chat.",
-  "author": {
-    "name": "Rory Graman"
-  },
+  "author": { "name": "Rory Graman" },
   "types": "./types/index.d.ts",
   "userConfig": {
     "openIn": {
@@ -13,22 +11,16 @@
       "default": "orchestrator",
       "title": "Open in"
     },
-    "orchestratorTitle": {
+    "cardsFile": {
       "type": "string",
-      "description": "A word in the title of the orchestrator session (case does not matter). The pane reads CARD WAITING messages from its transcript.",
-      "default": "orchestrator",
-      "title": "Orchestrator title"
-    },
-    "group": {
-      "type": "string",
-      "description": "A word in the name of the sidebar section that holds the managers and the orchestrator.",
-      "default": "Current Tasks",
-      "title": "Section"
+      "description": "The cards file, relative to the root of the main checkout, or absolute. Each manager adds one JSON line to it for each card state.",
+      "default": "orchestrator/cards.jsonl",
+      "title": "Cards file"
     },
     "refreshSeconds": {
       "type": "number",
-      "description": "How often the pane reads the sessions.",
-      "default": 60,
+      "description": "How often the pane reads the cards file.",
+      "default": 20,
       "title": "Refresh seconds"
     }
   }

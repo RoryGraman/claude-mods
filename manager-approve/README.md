@@ -2,37 +2,38 @@
 
 A pane for the Claude desktop app. It lists each manager session with a session card that waits for you, and gives each one an **Approve** button.
 
-It fits the orchestrator process in which a manager posts a session card (`start_session`, `own_initiative`) for each child or critic and sends the orchestrator `CARD WAITING: <title>, <task_id>`.
+It fits an orchestrator process in which a manager posts a session card (`start_session`, `own_initiative`) for each child or critic.
+
+## The cards file
+
+Each manager adds one JSON line to a cards file for each change of a card. The default file is `orchestrator/cards.jsonl` in the root of the main checkout. The newest line for a task wins.
+
+```json
+{"ts":"2026-12-13T05:00:00Z","task":"task_05e2bbea","manager":"local_947c…","title":"Test: count Earn docs pages","state":"waiting"}
+```
+
+`state` is one of `waiting`, `started`, `withdrawn` or `refused`. A card waits while its newest line says `waiting`. A card older than 7 days is skipped, because the app lets it expire.
 
 ## What the pane shows
 
 - One row for each manager with a card that waits: the manager title, its state, and the title of each card.
 - "No card waits for you." when there is none.
-- The pane reads the sessions again every 60 seconds, and when you press **Refresh**.
+- The pane reads the file again every 20 seconds, and when you press **Refresh**. No file means no card.
 
 ## What Approve does
 
-1. It sends the manager `REPOST CARD: <title>`, with the old task id. The manager posts the card again at the end of its chat, withdraws the old card, and sends the orchestrator the new task id.
+1. It sends the manager `REPOST CARD: <title>`, with the old task id, one time for each card. The manager posts the card again at the end of its chat, withdraws the old card, and adds a `withdrawn` line and a `waiting` line for the new task id.
 2. It opens the manager in split view beside this chat.
 
 Then you click the new card there. Only your click can start a card. A message from another session cannot.
-
-## How it finds the cards
-
-- It reads the last 400 messages of the orchestrator session.
-- `CARD WAITING: <title>, <task_id>` from a manager opens a card.
-- A later `CARD WAITING` with the same title and a new task id replaces the old one.
-- `CARD STARTED`, `CARD WITHDRAWN`, `CARD DISMISSED` or `CARD REFUSED` from that manager (words may come before the colon) closes it. The orchestrator line `No card waits now` closes every card. A recent session with the card's title also closes it.
-- Approve sends `REPOST CARD` one time for each task id. A second press on the same card only opens the manager.
 
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Open in | `orchestrator` | A word in the title of the session where the pane opens by itself. Empty: only `/approve-managers` opens it. |
-| Orchestrator title | `orchestrator` | A word in the title of the orchestrator session. |
-| Section | `Current Tasks` | A word in the name of the sidebar section that holds the managers and the orchestrator. |
-| Refresh seconds | `60` | How often the pane reads the sessions. |
+| Cards file | `orchestrator/cards.jsonl` | The cards file, relative to the root of the main checkout, or absolute. |
+| Refresh seconds | `20` | How often the pane reads the cards file. |
 
 ## Limits
 
