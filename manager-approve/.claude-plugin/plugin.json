@@ -1,0 +1,35 @@
+{
+  "name": "manager-approve",
+  "version": "0.3.0",
+  "description": "A pane that lists each manager session with a session card that waits, and an Approve button that brings the card to the end and opens the manager beside the chat.",
+  "author": {
+    "name": "Rory Graman"
+  },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "openIn": {
+      "type": "string",
+      "description": "A word in the title of the session where the pane opens by itself. Leave it empty to open the pane only with /approve-managers.",
+      "default": "orchestrator",
+      "title": "Open in"
+    },
+    "orchestratorTitle": {
+      "type": "string",
+      "description": "A word in the title of the orchestrator session (case does not matter). The pane reads CARD WAITING messages from its transcript.",
+      "default": "orchestrator",
+      "title": "Orchestrator title"
+    },
+    "group": {
+      "type": "string",
+      "description": "A word in the name of the sidebar section that holds the managers and the orchestrator.",
+      "default": "Current Tasks",
+      "title": "Section"
+    },
+    "refreshSeconds": {
+      "type": "number",
+      "description": "How often the pane reads the sessions.",
+      "default": 60,
+      "title": "Refresh seconds"
+    }
+  }
+}

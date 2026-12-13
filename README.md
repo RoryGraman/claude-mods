@@ -4,6 +4,7 @@ Mods for Claude Code. This repo is a plugin marketplace. Each mod installs with 
 
 | Mod | What it does |
 | --- | --- |
+| [manager-approve](#manager-approve) | Lists each manager with a session card that waits, with an Approve button that opens it. |
 | [mission-control](#mission-control) | Shows an orchestrator session, its managers and their children in a pane, with one-click window actions. |
 | [subagent-watch](#subagent-watch) | Shows a band above the prompt, a toast, and a status entry while subagents run. |
 | [weekly-pace](#weekly-pace) | Shows weekly usage against the week's clock in one colored bar by the prompt. |
@@ -33,6 +34,12 @@ claude plugin install subagent-watch --marketplace RoryGraman/claude-mods
 In the desktop app, `/plugin` does not run. Click **+** next to the prompt box, then **Plugins**, then **Add marketplace**. Enter `RoryGraman/claude-mods`, then choose **Add plugin**.
 
 The mods need a Claude Code version that supports mods (plugins with a hooks module).
+
+## manager-approve
+
+A pane for the Claude desktop app. It lists each manager session with a session card that waits for you. **Approve** asks the manager to post its card again at the end of its chat, and opens the manager in split view beside the chat. You then click the card.
+
+The pane opens by itself in a session whose title contains `orchestrator`. In any other session, type `/approve-managers`. The full guide is in [manager-approve/README.md](manager-approve/README.md).
 
 ## mission-control
 

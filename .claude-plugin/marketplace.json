@@ -6,6 +6,11 @@
   "description": "Mods for Claude Code.",
   "plugins": [
     {
+      "name": "manager-approve",
+      "source": "./manager-approve",
+      "description": "A pane that lists each manager with a session card that waits, with an Approve button that brings the card to the end and opens the manager beside the chat."
+    },
+    {
       "name": "mission-control",
       "source": "./mission-control",
       "description": "A pane that shows an orchestrator session, its managers and their children, with one-click window actions."
